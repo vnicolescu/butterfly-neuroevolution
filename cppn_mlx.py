@@ -46,7 +46,7 @@ inline float cppn_act(float v, int k) {
 }
 """
 
-# W: (B, 667) gain-scaled weights in cppn.py's layout; A: (B, 6) affine; ACT: (48,) codes.
+# W: (B, 675) gain-scaled weights in cppn.py's layout; A: (B, 6) affine; ACT: (48,) codes.
 _PAINT_SRC = """
     uint gid = thread_position_in_grid.x;
     const uint S = SIZE;

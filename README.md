@@ -6,7 +6,7 @@
 
 A population of tiny networks paints abstract pictures. A vision model looks at each picture and says how much it resembles a butterfly. The pictures it likes more have more children. After two hundred generations there is a butterfly, and nobody drew it.
 
-Nothing is trained here. No gradient is computed and no image dataset is involved. The only thing that changes is 667 numbers per picture, by mixing two parents and adding a little noise, and the only teacher is a model's opinion.
+Nothing is trained here. No gradient is computed and no image dataset is involved. The only thing that changes is 675 numbers per picture, by mixing two parents and adding a little noise, and the only teacher is a model's opinion.
 
 I built it to watch what a judge model actually rewards. When the judge is the whole fitness function, the population finds whatever the judge will accept, and you can see how wide or how narrow that is.
 
@@ -63,9 +63,9 @@ The pictures are from one run: seed 0, 512 pictures, 200 generations, 102,400 pi
   <img src="docs/explainers/4-two-judges.png" alt="Two judges: the fast judge scores all 512 every generation; the audit judge checks the top 8 every 10 generations. A chart of the audit judge's mean yes-probability, from 0.14 to 0.97." width="100%">
 </p>
 
-- **The judges did not always agree.** The widest gap after the run settled: a picture the fast judge ranked 2nd of 512 got 0.41 from the second judge. `docs/results/picks_and_disagreements.png` shows the three widest.
+- **The judges did not always agree.** The widest gap after the run settled: a picture the fast judge ranked 2nd of 512 got 0.41 from the second judge. In `docs/results/picks_and_disagreements.png` the first nine tiles are my picks and the last three are the three widest disagreements.
 - **The population converged early.** By about generation 50 every picture was a flat blue outline on magenta, and the last 150 generations polished that one look. The curve shows it: the median of all 512 pictures closes on the best. Nothing in the loop keeps variety alive. The look is also narrow for a reason: the score rewards whatever is least like a flower, a moth, a face or a gradient.
-- **I picked nine candidates by hand during this run**, between generations 43 and 86. Whether that changed where it ended is not measured. There is no run on the same seed without the picks.
+- **I picked nine candidates by hand during this run.** They came from generations 40 to 79 and were bred into generations 43 to 86. Whether that changed where it ended is not measured. There is no run on the same seed without the picks.
 - One run on one seed is one run. I have not repeated it enough to say what is typical.
 
 ## Quick start

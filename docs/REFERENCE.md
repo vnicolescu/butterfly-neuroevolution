@@ -11,7 +11,7 @@ Evolve the eight rule parameters of a 3D boids flock (`boids.py`, NumPy) until t
 - Clip of the best: `python clip.py runs/<dir>` -> `best.mp4`, `best_params.json`
 
 ## Domain 2: fool the judge (cppn)
-Abstract images painted from pixel coordinates (`cppn.py`, the Picbreeder idea). Inputs are x, y, r, |x| and a bias. They pass through three hidden layers of 16 units, each with an activation (tanh, sin, gauss, abs or sigmoid) fixed by the seed, and come out as RGB. The genome is the 667 weights. A 448 px image takes about 30 ms. Random genomes are sparse (25 % non-zero): sparse genomes give shapes (blobs, stripes, rings, symmetric forms), dense ones give mush. `python cppn.py runs/look/grid.png 1` draws 24 of them.
+Abstract images painted from pixel coordinates (`cppn.py`, the Picbreeder idea). Inputs are x, y, r, |x| and a bias. They pass through three hidden layers of 16 units, each with an activation (tanh, sin, gauss, abs or sigmoid) fixed by the seed, and come out as RGB. The genome is the 675 weights. A 448 px image takes about 30 ms. Random genomes are sparse (25 % non-zero): sparse genomes give shapes (blobs, stripes, rings, symmetric forms), dense ones give mush. `python cppn.py runs/look/grid.png 1` draws 24 of them.
 The views are a rotation (seeded, ±20-40°), a zoom out to 75 % with a seeded shift, and a left-right mirror zoomed in to 85 %. All three are made by moving the input coordinates, so nothing is resampled.
 
 ```
@@ -46,7 +46,7 @@ Start it before the run or during it; a finished run opens complete. It uses onl
 - **Pick** (`p`): the candidate joins the parent pool at the start of the next generation and is carried over once as an elite. Together the picks parent at least a quarter of the children. A pick that has already been injected cannot be undone. A tile with the PICK badge is a pick; a dot means a direct child of one.
 - **Pause** (space): the old loop stops at the end of the current generation; the two-tier loop stops between batches (under a second). The button reads "Pausing…" until the run reports it has stopped, then "Resume".
 - **Two-tier runs**: the wall shows the top 40 of a generation in fitness order. Use the slider, or `[` and `]`, to change generation. "live" follows the newest generation. Hovering the wall, selecting a tile, scrubbing or clicking the curve holds the wall until "live" is pressed again (`l`); while held, the button reads "live +N", N being the number of newer generations. A `Q0.24` on a tile is the audit judge's score. The small chart under the curve shows the audit scores (the ring marks the fast judge's #1). The detail panel shows each view's contrast and cosine, plus the reference's cosine against every phrase (the closest rival phrase is in red).
-- Keys: arrows move the selection, `p` picks or unpicks, space pauses or resumes. Deep link: `?gen=3&sel=g03_007&sort=fit`.
+- Keys: arrows move the selection, `p` picks or unpicks, space pauses or resumes. Deep link: `?gen=3&sel=g003_007&sort=fit`.
 - Watching a fake run: add `--slow 0.5` (seconds of sleep per candidate).
 
 ## Files in a run
