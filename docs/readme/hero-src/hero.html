@@ -53,7 +53,7 @@ trail=function(d,col){return el("path",{d:d,fill:"none",stroke:col,"stroke-width
 trail("M98 500 C140 440 200 500 274 486","#5fb5bb",8,1);trail("M274 408 C320 350 380 410 450 394","#5fb5bb",8,2);trail("M450 316 C500 260 560 320 626 302","#5fb5bb",8,3);trail("M626 224 C680 170 740 230 802 210","#5fb5bb",8,4);dust(4,70,40,880,60,700,"#5fb5bb",.4);</script>
 <script>
 const PITCH=6, W=1920, H=768, PX=1000, PAL={"ground": "#020202", "grid": "#1f2a30", "cell": "#5cc4d8", "scaf": "#1e7f92", "gro": "#84c595", "groHi": "#c2e8cb", "groLo": "#559467", "seed": "#ffd98a", "seedRing": "#bc8a34", "rose": "#f683b3", "tip": "#e0e8eb", "grey": "#55636b", "ink2": "#9aa8b0"}, ROLE={"accent": "cell", "accent-2": "cell", "warm": "seed", "ink": "tip", "ink-2": "tip", "ink-3": "grey", "grey": "grey", "green": "gro", "red": "rose", "blue": "cell"}, HEXMAP={"#9aaae0": "cell", "#e2aa4e": "seed", "#6cc08f": "gro", "#9ba6a2": "grey", "#e9d9b0": "tip", "#5fb5bb": "cell", "#7ccad0": "cell", "#f2b7d2": "rose", "#8d9a95": "grey", "#6f8fd6": "cell", "#7f8f8a": "grey", "#e98a5a": "seedRing", "#d2664f": "rose", "#b9c0bd": "tip", "#2a3733": "grid"};
-const DOTS={core:0.05,rim:0.02,bloom:0.06,spread:1.8,size:0.34};          // "Yours, 14 November"
+const DOTS={core:0.05,rim:0.02,bloom:0.06,spread:1.8,size:0.34};
 function h2r(h){h=h.replace('#','');return[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]}
 function mix(h,t,k){const a=h2r(h);return'rgb('+a.map((v,i)=>Math.round(v+(t[i]-v)*k)).join(',')+')'}
 function rgba(h,a){const c=h2r(h);return`rgba(${c[0]},${c[1]},${c[2]},${a})`}
