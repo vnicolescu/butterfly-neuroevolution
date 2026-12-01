@@ -51,6 +51,12 @@ python dash.py --run runs/<your run> --port 8200      # http://127.0.0.1:8200
 The pictures are from one run: seed 0, 512 pictures, 200 generations, 102,400 pictures judged in 20.5 minutes.
 
 - The score rose from -0.040 to 0.054. The scores are small because they are differences between two similarities. A positive score means "a butterfly" beats every other phrase on the list.
+- **Most of the gain came early, and then it flattened.** Half of the whole gain was made in the first 10 generations and 90 % of it by generation 53. From there to the end the best score rose by 0.009. The last 100 generations added 0.004, which is 4 % of the gain for half of the computing time. If you stop at generation 60 you have nearly the same butterfly.
+
+<p align="center">
+  <img src="docs/explainers/6-the-curve.png" alt="The score of the best picture and of the median picture for all 200 generations. The best rises steeply to generation 53, where 90 percent of the gain is made, and is nearly flat afterwards. The median closes on the best." width="100%">
+</p>
+
 - **A second judge agreed.** Every ten generations a much larger model was shown the top 8 and asked "Is this a butterfly? Answer with one word." Its answers were logged and never used for selection. Its mean yes-probability went from 0.14 at the start to 0.92 at generation 100 and 0.97 at the end.
 
 <p align="center">
@@ -58,8 +64,8 @@ The pictures are from one run: seed 0, 512 pictures, 200 generations, 102,400 pi
 </p>
 
 - **The judges did not always agree.** The widest gap after the run settled: a picture the fast judge ranked 2nd of 512 got 0.41 from the second judge. `docs/results/picks_and_disagreements.png` shows the three widest.
-- **The population converged early.** By about generation 50 every picture was a flat blue outline on magenta, and the last 150 generations polished that one look. Nothing in the loop keeps variety alive. The look is also narrow for a reason: the score rewards whatever is least like a flower, a moth, a face or a gradient.
-- **I picked nine candidates by hand during this run.** Whether that changed where it ended is not measured. There is no run on the same seed without the picks.
+- **The population converged early.** By about generation 50 every picture was a flat blue outline on magenta, and the last 150 generations polished that one look. The curve shows it: the median of all 512 pictures closes on the best. Nothing in the loop keeps variety alive. The look is also narrow for a reason: the score rewards whatever is least like a flower, a moth, a face or a gradient.
+- **I picked nine candidates by hand during this run**, between generations 43 and 86. Whether that changed where it ended is not measured. There is no run on the same seed without the picks.
 - One run on one seed is one run. I have not repeated it enough to say what is typical.
 
 ## Quick start
