@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>evolution run</title>
+<style>
+:root {
+  --bg: #0e1013; --panel: #15181d; --line: #252a31; --fg: #d6dbe1; --dim: #7d8691; --faint: #4a525c;
+  --live: #4fc17f; --pause: #e0a43c; --pick: #b48cff; --bad: #d9655b; --done: #6fa8dc; --audit: #e6c86e;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg: #f3f3f1; --panel: #fbfbfa; --line: #dcdcd8; --fg: #1f2328; --dim: #6a717a; --faint: #b4b8bd;
+          --live: #1f8f4e; --pause: #b36f00; --pick: #7a4fd6; --bad: #b83a2f; --done: #2f6fa8; --audit: #8a6d00; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 12px/1.35 var(--sans); }
+body { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+.num, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+         padding: 3px 9px; cursor: pointer; }
+button:hover { border-color: var(--dim); }
+button:disabled { opacity: .4; cursor: default; }
+
+/* top strip */
+#top { display: grid; grid-template-columns: minmax(170px, 1.2fr) auto minmax(120px, .8fr) minmax(120px, .8fr) auto auto auto;
+       gap: 16px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#runname { font-family: var(--mono); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#qline { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; margin-top: 2px; }
+#qline b { color: var(--fg); font-weight: 500; }
+#phases { display: flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+#phases span.ph { padding: 2px 6px; border-radius: 3px; color: var(--faint); border: 1px solid transparent; }
+#phases span.ph.on { color: var(--bg); background: var(--live); }
+#phases span.arrow { color: var(--faint); }
+#phases span.state { margin-left: 6px; padding: 2px 6px; border-radius: 3px; border: 1px solid var(--line); color: var(--faint); }
+#phases span.state.paused { color: var(--bg); background: var(--pause); border-color: var(--pause); }
+#phases span.state.done { color: var(--bg); background: var(--done); border-color: var(--done); }
+#phases span.state.stale { color: var(--pause); border-color: var(--pause); }
+.meter .lab { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.meter .lab b { color: var(--fg); font-weight: 500; }
+.bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--fg); transition: width .4s; }
+.bar.live i { background: var(--live); }
+#clock, #rate { font-family: var(--mono); font-size: 11px; color: var(--dim); text-align: right; white-space: nowrap; }
+#clock b, #rate b { color: var(--fg); font-weight: 500; }
+#pausebtn { min-width: 84px; }
+#pausebtn.paused { color: var(--bg); background: var(--pause); border-color: var(--pause); }
+#pausebtn.pausing { color: var(--pause); border-color: var(--pause); }
+@media (max-width: 1300px) {
+  #top { gap: 10px; }
+  #phases span.arrow { display: none; }
+  #phases span.ph { padding: 2px 4px; }
+  #phases { gap: 2px; }
+}
+
+/* main */
+#main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(350px, 31vw, 460px); min-height: 0; }
+#left { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; border-right: 1px solid var(--line); }
+#wallbar { display: flex; gap: 10px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--line); min-width: 0; }
+#scrub { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; }
+#gslider { flex: 1; min-width: 60px; accent-color: var(--fg); }
+#glab { font-family: var(--mono); font-size: 11px; color: var(--dim); white-space: nowrap; min-width: 92px; }
+#glab b { color: var(--fg); font-weight: 500; }
+#follow { font-family: var(--mono); font-size: 11px; min-width: 64px; }
+#follow.on { color: var(--live); border-color: var(--live); }
+#follow.held { color: var(--pause); border-color: var(--pause); }
+.seg { display: flex; }
+.seg button { border-radius: 0; font-size: 11px; color: var(--dim); }
+.seg button:first-child { border-radius: 4px 0 0 4px; }
+.seg button:last-child { border-radius: 0 4px 4px 0; border-left: none; }
+.seg button.on { color: var(--fg); background: var(--line); }
+#wallwrap { position: relative; min-height: 0; overflow: hidden; padding: 10px 12px; }
+#wall { display: grid; gap: 8px; align-content: start; }
+.tile { position: relative; cursor: pointer; border-radius: 3px; outline: 1px solid transparent; outline-offset: 2px; }
+.tile .img { position: relative; width: 100%; aspect-ratio: 1; background: var(--line); border-radius: 3px; overflow: hidden; }
+.tile img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.tile .meta { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; height: 15px; margin-top: 2px;
+              font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+.tile .meta .idx { color: var(--faint); }
+.tile .meta .aud { color: var(--audit); font-size: 10px; }
+.tile .fb { height: 2px; background: var(--line); }
+.tile .fb i { display: block; height: 100%; background: var(--dim); }
+.tile.neg .meta .f { color: var(--bad); }
+.tile.pending { cursor: default; }
+.tile.pending .img { background: transparent; border: 1px dashed var(--line); }
+.tile.judging .img { border: 1px solid var(--live); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { border-color: transparent; } }
+.tile.sel { outline-color: var(--fg); }
+.tile .badge { position: absolute; top: 4px; left: 4px; font: 600 10px/1 var(--mono); padding: 2px 4px; border-radius: 2px;
+               background: var(--pick); color: var(--bg); }
+.tile .dot { position: absolute; top: 5px; left: 5px; width: 7px; height: 7px; border-radius: 4px; background: var(--pick);
+             box-shadow: 0 0 0 1px var(--bg); }
+.tile.picked .img { box-shadow: inset 0 0 0 2px var(--pick); }
+.tile .el { position: absolute; top: 4px; right: 4px; font: 10px/1 var(--mono); color: var(--fg); background: rgba(0,0,0,.45);
+            padding: 2px 3px; border-radius: 2px; }
+
+/* right column */
+#right { display: grid; grid-template-rows: 200px 1fr 150px; min-height: 0; min-width: 0; }
+.pane { border-bottom: 1px solid var(--line); padding: 8px 12px; min-height: 0; overflow: hidden; }
+.ptitle { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); display: flex; justify-content: space-between; }
+.ptitle .num { letter-spacing: 0; text-transform: none; }
+#curve svg { width: 100%; display: block; cursor: crosshair; }
+#svg { height: 118px; margin-top: 4px; }
+#asvg { height: 46px; margin-top: 2px; }
+#curve .ax { stroke: var(--line); }
+#curve .best { stroke: var(--fg); fill: none; stroke-width: 1.5; }
+#curve .med { stroke: var(--dim); fill: none; stroke-width: 1; stroke-dasharray: 3 3; }
+#curve .pk { fill: var(--pick); }
+#curve .livept { fill: none; stroke: var(--live); stroke-width: 1.5; }
+#curve .viewg { stroke: var(--faint); stroke-width: 1; }
+#curve .adot { fill: var(--audit); opacity: .55; }
+#curve .abest { fill: none; stroke: var(--audit); stroke-width: 1.2; }
+#curve text { fill: var(--dim); font: 10px var(--mono); }
+#curve text.at { fill: var(--audit); }
+#curve .zero { stroke: var(--faint); stroke-dasharray: 1 3; }
+
+#sel { display: grid; grid-template-rows: auto auto auto 1fr; gap: 8px; overflow-y: auto; }
+#selhead { display: grid; grid-template-columns: 168px 1fr; gap: 12px; }
+#selref { width: 168px; height: 168px; background: var(--line); border-radius: 3px; overflow: hidden; }
+#selref img { width: 100%; height: 100%; display: block; }
+#selinfo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+#selid { font-family: var(--mono); font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+#selid .tag { font-size: 10px; padding: 1px 4px; border-radius: 2px; color: var(--bg); background: var(--pick); }
+#selid .tag.dim { background: transparent; color: var(--dim); border: 1px solid var(--line); }
+#selfit { font-family: var(--mono); font-size: 26px; font-variant-numeric: tabular-nums; line-height: 1; }
+#selfit.neg { color: var(--bad); }
+#seldesc { font-family: var(--mono); font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#seldesc b { color: var(--audit); font-weight: 500; }
+#selpar { display: flex; gap: 6px; align-items: center; font-size: 10px; color: var(--dim); min-height: 40px; }
+#selpar .p { width: 38px; height: 38px; border-radius: 2px; overflow: hidden; cursor: pointer; position: relative; background: var(--line);
+             font: 9px/38px var(--mono); text-align: center; color: var(--faint); }
+#selpar .p img { width: 100%; height: 100%; display: block; }
+#selpar .p.pk { box-shadow: 0 0 0 2px var(--pick); }
+#pickbtn { margin-top: auto; padding: 7px 0; font-size: 13px; font-weight: 600; letter-spacing: .03em; }
+#pickbtn.unpick { color: var(--pick); border-color: var(--pick); }
+#pickbtn.locked { color: var(--dim); }
+#selviews { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#selviews .v { font-family: var(--mono); font-size: 10px; color: var(--dim); }
+#selviews .v div.im { aspect-ratio: 1; background: var(--line); border-radius: 2px; overflow: hidden; margin-bottom: 2px; }
+#selviews .v img { width: 100%; height: 100%; display: block; }
+#selviews .v.min { color: var(--fg); }
+#selviews .v.min div.im { box-shadow: 0 0 0 1px var(--fg); }
+#selviews .v .sc { display: flex; justify-content: space-between; }
+table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; table-layout: fixed; }
+th { color: var(--dim); font-weight: 400; text-align: right; padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+th:first-child, td:first-child { text-align: left; }
+td { text-align: right; padding: 2px 4px; border-top: 1px solid var(--line); white-space: nowrap; }
+tr.min td { color: var(--fg); font-weight: 600; }
+tr:not(.min) td { color: var(--dim); }
+td.mk { width: 14px; }
+#phr { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, auto); grid-auto-flow: column; column-gap: 14px; row-gap: 1px; font-family: var(--mono); font-size: 11px; }
+#phr .r { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px; align-items: center; color: var(--dim); position: relative; }
+#phr .r span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#phr .r span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+#phr .r i { position: absolute; left: 0; bottom: 0; height: 1px; background: var(--faint); }
+#phr .r.tgt { color: var(--fg); }
+#phr .r.tgt i { background: var(--fg); }
+#phr .r.top { color: var(--bad); }
+#phr .r.top i { background: var(--bad); }
+#selmsg { font-family: var(--mono); font-size: 11px; color: var(--pause); min-height: 14px; }
+#empty { color: var(--faint); font-family: var(--mono); padding-top: 30px; text-align: center; }
+
+#log { border-bottom: none; font-family: var(--mono); font-size: 11px; }
+#log .ln { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); line-height: 15px; }
+#log .ptitle { margin-bottom: 3px; }
+#log .ln:last-child { color: var(--fg); }
+#log .ln .k-pick { color: var(--pick); }
+#log .ln .k-pause { color: var(--pause); }
+#log .ln .k-done { color: var(--done); }
+#log .ln .k-bad { color: var(--bad); }
+#log .ln .k-audit { color: var(--audit); }
+#conn { color: var(--bad); }
+</style>
+</head>
+<body>
+<header id="top">
+  <div style="min-width:0">
+    <div id="runname">–</div>
+    <div id="qline"></div>
+  </div>
+  <div id="phases"></div>
+  <div class="meter"><div class="lab"><span>generation</span><b id="genlab" class="num">–</b></div><div class="bar live"><i id="genbar"></i></div></div>
+  <div class="meter"><div class="lab"><span>candidate</span><b id="candlab" class="num">–</b></div><div class="bar live"><i id="candbar"></i></div></div>
+  <div id="rate"><div>cand/s <b id="cps">–</b></div><div>judged <b id="judged">–</b></div></div>
+  <div id="clock"><div>elapsed <b id="elapsed">–</b></div><div>left <b id="eta">–</b></div></div>
+  <button id="pausebtn" title="space">Pause</button>
+</header>
+<div id="main">
+  <section id="left">
+    <div id="wallbar">
+      <button id="follow" class="on" title="follow the newest generation (l)">live</button>
+      <div id="scrub"><input type="range" id="gslider" min="0" max="0" value="0" step="1" title="generation ([ and ])"><span id="glab"></span></div>
+      <div class="seg" id="sortseg"><button id="s-arr" class="on">arrival</button><button id="s-fit">fitness</button></div>
+    </div>
+    <div id="wallwrap"><div id="wall"></div></div>
+  </section>
+  <aside id="right">
+    <div class="pane" id="curve"><div class="ptitle"><span id="curvetitle">fitness · best — median ┄</span><span class="num" id="curvelab"></span></div><svg id="svg"></svg><svg id="asvg"></svg></div>
+    <div class="pane" id="sel"></div>
+    <div class="pane" id="log"></div>
+  </aside>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const S = { status: null, events: [], byId: new Map(), byGen: new Map(), genInfo: new Map(), audit: new Map(), audits: [],
+            next: 0, viewGen: null, follow: true, sort: "arr", sel: null, userSel: false, log: [], lastPhase: null,
+            cols: 1, order: [], conn: true, msg: "" };
+const PHASES_OLD = ["loading judge", "rendering", "judging", "breeding"];
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function src(path) { return path ? "/run/" + String(path).split("/").map(encodeURIComponent).join("/") : ""; }
+function img(path, alt) { const i = el("img"); if (path) { i.src = src(path); } i.alt = alt || ""; i.loading = "lazy"; return i; }
+function f3(x) { return (x == null || isNaN(x)) ? "–" : (x < 0 ? "−" : "") + Math.abs(x).toFixed(3); }
+function f2(x) { return (x == null || isNaN(x)) ? "–" : x.toFixed(2); }
+function hms(s) { if (s == null) return "–"; s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
+function idx(id) { return parseInt(id.split("_")[1], 10); }
+function fast() { return S.status && S.status.format === "fast"; }
+function gtag(g) { return "g" + String(g).padStart(fast() ? 3 : 2, "0"); }
+function vlabel(v) { return v === "reference" ? "ref" : v === "zoom_out" ? "zoom out" : v.replace("_", " "); }
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt); const j = await r.json().catch(() => ({})); return { ok: r.ok, j };
+}
+
+function addLog(text, kind) { S.log.push({ text, kind }); if (S.log.length > 200) S.log.splice(0, S.log.length - 200); }
+
+function ingest(evs) {
+  for (const e of evs) {
+    if (e.type === "gen") {            // two-tier run: one event per generation with its top 40
+      const top = (e.top || []).slice().sort((a, b) => a.rank - b.rank);
+      for (const t of top) { t.gen = e.gen; S.byId.set(t.id, t); }
+      S.byGen.set(e.gen, top); S.genInfo.set(e.gen, e); S.events.push(...top);
+      const np = (e.picks || []).length;
+      addLog(gtag(e.gen) + " best " + f3(e.best) + "  med " + f3(e.median) + "  " + (e.seconds || 0).toFixed(1) + "s  " + Math.round(e.cps || 0) + "/s"
+             + (np ? "  ◆ " + np + " pick" + (np > 1 ? "s" : "") + " in" : ""), np ? "pick" : "");
+      continue;
+    }
+    if (e.type === "audit") {
+      for (const it of e.items || []) { S.audit.set(it.id, it.audit); S.audits.push({ gen: e.gen, ...it }); }
+      const xs = (e.items || []).map((i) => i.audit), m = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+      addLog(gtag(e.gen) + " audit top " + xs.length + "  mean " + f3(m) + "  #1 " + f3(xs[0]), "audit");
+      continue;
+    }
+    const first = !S.byGen.has(e.gen);  // old run: one event per judged candidate
+    if (first) {
+      S.byGen.set(e.gen, []);
+      if (e.gen > 0) {
+        const h = (S.status.history || []).find((x) => x.gen === e.gen);
+        const np = h ? h.picks : (e.gen === S.status.gen ? (S.status.picks_this_gen || []).length : 0);
+        addLog(gtag(e.gen) + " breeding: " + (np ? np + " pick" + (np > 1 ? "s" : "") + " injected" : "no picks"), np ? "pick" : "");
+      }
+    }
+    S.byGen.get(e.gen).push(e); S.byId.set(e.id, e); S.events.push(e);
+    addLog(gtag(e.gen) + " #" + String(idx(e.id)).padStart(2, "0") + " judged " + f3(e.fitness) + (e.from_pick ? "  ◆ pick child" : "") + (e.elite ? "  elite" : ""), "");
+  }
+}
+
+async function poll() {
+  try {
+    const st = await api("/api/status"); if (!st.ok) throw 0;
+    S.status = st.j;
+    const ev = await api("/api/events?since=" + S.next); if (!ev.ok) throw 0;
+    if (ev.j.next < S.next) { location.reload(); return; } // the run was resumed and its log rewritten
+    ingest(ev.j.events); S.next = ev.j.next; S.conn = true;
+    const ph = S.status.paused_flag && S.status.phase !== "paused" && S.status.phase !== "done" ? "pause requested" : S.status.phase;
+    if (ph !== S.lastPhase) {
+      if (ph === "paused" || ph === "pause requested") addLog(ph === "paused" ? "paused (loop stopped)" : ph, "pause");
+      else if (ph === "done") addLog("done · best " + f3(bestOverall()?.fitness), "done");
+      else if (S.lastPhase === "paused") addLog("resumed", "");
+      S.lastPhase = ph;
+    }
+  } catch (_) { S.conn = false; }
+  render();
+}
+
+function bestOverall() { let b = null; for (const e of S.events) if (!b || e.fitness > b.fitness) b = e; return b; }
+function newestGen() { return S.byGen.size ? Math.max(...S.byGen.keys()) : 0; }
+function liveGen() {
+  const st = S.status; if (!st) return 0;
+  if (fast()) return newestGen();       // the wall shows the newest complete generation
+  return st.phase === "done" ? newestGen() : st.gen;
+}
+function bestOfGen(g) { const a = S.byGen.get(g) || []; let b = null; for (const e of a) if (!b || e.fitness > b.fitness) b = e; return b; }
+
+function render() {
+  const st = S.status; if (!st) return;
+  if (S.follow) S.viewGen = liveGen();
+  if (S.viewGen == null) S.viewGen = 0;
+  if (!S.userSel) { const b = fast() ? bestOfGen(S.viewGen) : bestOverall(); S.sel = b ? b.id : null; }
+  renderTop(); renderScrub(); renderWall(); renderCurve(); renderSel(); renderLog();
+}
+
+function renderTop() {
+  const st = S.status;
+  $("runname").textContent = st.run + "  ·  " + st.domain + "  ·  judge " + (st.judge || "?") + (st.audit_judge && st.audit_judge !== "none" ? " / audit " + st.audit_judge : "") + (S.conn ? "" : "  ·  ");
+  if (!S.conn) { const c = el("span", "", "server unreachable"); c.id = "conn"; $("runname").appendChild(c); }
+  const q = $("qline"); q.textContent = "";
+  q.appendChild(document.createTextNode("target ")); q.appendChild(el("b", "", st.target || "–"));
+  if ((st.contrast || []).length) { const s = el("span", "", "   vs " + st.contrast.join(", ")); s.title = "contrast phrases"; q.appendChild(s); }
+  if ((st.decoys || []).length) { q.appendChild(document.createTextNode("   decoy ")); q.appendChild(el("b", "", st.decoys.join(", "))); }
+  if ((st.also || []).length) q.appendChild(document.createTextNode("   also " + st.also.join(", ")));
+  const ph = $("phases"); ph.textContent = "";
+  (st.phases || PHASES_OLD).forEach((p, i) => { if (i) ph.appendChild(el("span", "arrow", "→")); ph.appendChild(el("span", "ph" + (st.phase === p ? " on" : ""), p)); });
+  const stale = st.phase !== "done" && st.phase !== "paused" && st.updated && (st.now - st.updated) > 120;
+  let state = "running", cls = "state";
+  if (st.phase === "paused") { state = "paused"; cls += " paused"; }
+  else if (st.phase === "done") { state = "done"; cls += " done"; }
+  else if (st.paused_flag) { state = "pausing…"; cls += " stale"; }
+  else if (stale) { state = "no update " + hms(st.now - st.updated); cls += " stale"; }
+  else if (st.legacy) { state = st.phase; }
+  ph.appendChild(el("span", cls, state));
+  const done = st.phase === "done";
+  const gdone = done ? st.gens : st.gen + (st.pop ? st.cand / st.pop : 0);
+  $("genlab").textContent = (done ? st.gens : st.gen + 1) + " / " + st.gens;
+  $("genbar").style.width = (100 * gdone / Math.max(1, st.gens)) + "%";
+  $("candlab").textContent = (done ? st.pop : st.cand) + " / " + st.pop;
+  $("candbar").style.width = (100 * (done ? 1 : st.cand / Math.max(1, st.pop))) + "%";
+  $("rate").style.display = fast() ? "" : "none";
+  $("cps").textContent = st.cps == null ? "–" : Math.round(st.cps);
+  $("judged").textContent = st.judged == null ? "–" : Number(st.judged).toLocaleString("en-US");
+  $("elapsed").textContent = hms(st.elapsed);
+  $("eta").textContent = done ? "0:00" : (st.eta == null ? "–" : "~" + hms(st.eta));
+  // the button says what the loop is really doing: "Resume" only once the run reports it has stopped
+  const pb = $("pausebtn");
+  if (st.phase === "paused") { pb.textContent = "Resume"; pb.className = "paused"; }
+  else if (st.paused_flag && !done) { pb.textContent = "Pausing…"; pb.className = "pausing"; }
+  else { pb.textContent = "Pause"; pb.className = ""; }
+  pb.disabled = done || !!st.legacy;
+}
+
+function renderScrub() {
+  const st = S.status, s = $("gslider"), nG = newestGen();
+  if (+s.max !== nG) s.max = String(nG);
+  if (document.activeElement !== s || S.follow) s.value = String(S.viewGen);
+  s.disabled = !S.byGen.size;
+  const gl = $("glab"); gl.textContent = "";
+  gl.appendChild(el("b", "", gtag(S.viewGen))); gl.appendChild(document.createTextNode(" / " + gtag(Math.max(0, (st.gens || 1) - 1))));
+  const f = $("follow"), running = st.phase !== "done" && !st.legacy, ahead = nG - S.viewGen;
+  f.className = S.follow && running ? "on" : (!S.follow && running ? "held" : "");
+  f.textContent = !S.follow && ahead > 0 ? "live +" + ahead : "live";
+  f.title = S.follow ? "following the newest generation" : "held on " + gtag(S.viewGen) + " · press to follow again (l)";
+  $("sortseg").style.display = fast() ? "none" : "";
+  $("s-arr").className = S.sort === "arr" ? "on" : ""; $("s-fit").className = S.sort === "fit" ? "on" : "";
+}
+
+function wallLayout(n) {
+  // largest square tile that fits all n; among near-equal sizes prefer the grid with fewest empty slots
+  const w = $("wallwrap").clientWidth - 28, h = $("wallwrap").clientHeight - 24, gap = 8, extra = 24;
+  const opts = [];
+  for (let cols = 1; cols <= Math.max(1, n); cols++) {
+    const rows = Math.ceil(n / cols);
+    const s = Math.floor(Math.min((w - gap * (cols - 1)) / cols, (h - rows * (extra + gap) + gap) / rows, 240));
+    opts.push({ s, cols, empty: rows * cols - n });
+  }
+  const best = Math.max(...opts.map((o) => o.s));
+  const ok = opts.filter((o) => o.s >= best * 0.95).sort((a, b) => a.empty - b.empty || b.s - a.s);
+  const o = ok[0]; return { s: Math.max(36, o.s), cols: o.cols };
+}
+
+function renderWall() {
+  const st = S.status, g = S.viewGen, evs = (S.byGen.get(g) || []).slice(), F = fast();
+  const isLive = !F && g === st.gen && st.phase !== "done" && !st.legacy;
+  const n = F ? Math.max(evs.length, Math.min(st.top_n || 40, st.pop || 40)) : Math.max(st.pop || 0, evs.length);
+  if (F || S.sort === "fit") evs.sort((a, b) => b.fitness - a.fitness); else evs.sort((a, b) => idx(a.id) - idx(b.id));
+  const L = wallLayout(n); S.cols = L.cols;
+  const wall = $("wall"); wall.style.gridTemplateColumns = "repeat(" + L.cols + ", " + L.s + "px)";
+  const picks = new Set(st.picks || []);
+  const lo = F ? -0.1 : ((st.decoys || []).length ? -1 : 0), hi = F ? 0.1 : 1;
+  const slots = [];
+  for (const e of evs) slots.push({ e });
+  if (!F) {
+    const have = new Set(evs.map((e) => idx(e.id)));
+    for (let i = 0; i < n && slots.length < n; i++) if (!have.has(i)) slots.push({ pending: i });
+    if (S.sort === "arr") slots.sort((a, b) => (a.e ? idx(a.e.id) : a.pending) - (b.e ? idx(b.e.id) : b.pending));
+  } else { for (let i = slots.length; i < n; i++) slots.push({ pending: i, empty: true }); }
+  S.order = slots.filter((x) => x.e).map((x) => x.e.id);
+  // reuse tiles by slot position to avoid flicker; rebuild a tile only if its content changed
+  while (wall.childElementCount > slots.length) wall.lastChild.remove();
+  slots.forEach((sl, k) => {
+    let t = wall.children[k];
+    const judging = isLive && sl.pending === st.cand;
+    const key = sl.e ? sl.e.id + "|" + picks.has(sl.e.id) + "|" + (S.sel === sl.e.id) + "|" + S.audit.get(sl.e.id) : "p" + sl.pending + "|" + judging;
+    if (t && t.dataset.key === key) return;
+    const nt = el("div", "tile");
+    nt.dataset.key = key;
+    const box = el("div", "img"); nt.appendChild(box);
+    const meta = el("div", "meta"); const fb = el("div", "fb"); const bi = el("i"); fb.appendChild(bi);
+    if (sl.e) {
+      const e = sl.e;
+      if (e.images && e.images.thumb) box.appendChild(img(e.images.thumb, e.id));
+      if (picks.has(e.id)) { nt.classList.add("picked"); box.appendChild(el("span", "badge", "PICK")); }
+      else if (e.from_pick) box.appendChild(el("span", "dot"));
+      if (e.elite) { const x = el("span", "el", "E"); x.title = "elite (carried over)"; box.appendChild(x); }
+      if (e.fitness < 0 && !F) nt.classList.add("neg");
+      if (S.sel === e.id) nt.classList.add("sel");
+      meta.appendChild(el("span", "idx", F ? String(e.rank) : "#" + String(idx(e.id)).padStart(2, "0")));
+      if (S.audit.has(e.id)) { const a = el("span", "aud", "Q" + f2(S.audit.get(e.id))); a.title = "audit judge p(yes)"; meta.appendChild(a); }
+      meta.appendChild(el("span", "f", f3(e.fitness)));
+      bi.style.width = Math.max(0, Math.min(1, (e.fitness - lo) / (hi - lo))) * 100 + "%";
+      nt.title = e.id + "  " + f3(e.fitness) + (S.audit.has(e.id) ? "  audit " + f3(S.audit.get(e.id)) : "") + (e.desc ? "\n" + e.desc : "");
+      nt.onclick = () => select(e.id, true);
+    } else {
+      nt.classList.add("pending"); if (judging) nt.classList.add("judging");
+      meta.appendChild(el("span", "idx", sl.empty ? "" : "#" + String(sl.pending).padStart(2, "0")));
+      meta.appendChild(el("span", "idx", judging ? "judging" : ""));
+    }
+    nt.appendChild(meta); nt.appendChild(fb);
+    if (t) wall.replaceChild(nt, t); else wall.appendChild(nt);
+  });
+}
+
+const NS = "http://www.w3.org/2000/svg";
+function mk(t, a) { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; }
+let curveX = null;
+
+function renderCurve() {
+  const st = S.status, svg = $("svg"), W = Math.max(200, svg.clientWidth || 400), H = 118, pl = 46, pr = 8, pt = 6, pb = 14;
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  const hist = (st.history || []).slice().sort((a, b) => a.gen - b.gen);
+  const lg = liveGen(), liveEv = !fast() && st.phase !== "done" ? (S.byGen.get(lg) || []) : [];
+  const liveBest = liveEv.length && !hist.find((h) => h.gen === lg) ? Math.max(...liveEv.map((e) => e.fitness)) : null;
+  const G = Math.max(2, st.gens || 2);
+  const vals = hist.flatMap((h) => [h.best, h.median]).concat(liveBest == null ? [] : [liveBest]);
+  let lo = Math.min(fast() ? Infinity : 0, ...vals), hi = Math.max(fast() ? -Infinity : 0.1, ...vals);
+  if (!isFinite(lo) || !isFinite(hi)) { lo = -0.1; hi = 0; }
+  if (hi - lo < 0.02) { const m = (hi + lo) / 2; lo = m - 0.01; hi = m + 0.01; }
+  const x = (g) => pl + (W - pl - pr) * g / (G - 1), y = (v) => pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo));
+  curveX = { pl, pr, W, G };
+  svg.textContent = "";
+  svg.appendChild(mk("line", { class: "ax", x1: pl, x2: W - pr, y1: H - pb, y2: H - pb }));
+  if (lo < 0 && hi > 0) svg.appendChild(mk("line", { class: "zero", x1: pl, x2: W - pr, y1: y(0), y2: y(0) }));
+  if (!S.follow || st.phase === "done") svg.appendChild(mk("line", { class: "viewg", x1: x(S.viewGen), x2: x(S.viewGen), y1: pt, y2: H - pb }));
+  const lab = (s, t, xx, yy, anchor, cls) => { const e = mk("text", { x: xx, y: yy, "text-anchor": anchor || "start" }); if (cls) e.setAttribute("class", cls); e.textContent = t; s.appendChild(e); };
+  lab(svg, f3(hi), pl - 4, pt + 7, "end"); lab(svg, f3(lo), pl - 4, H - pb, "end");
+  lab(svg, gtag(0), pl, H - 2); lab(svg, gtag(G - 1), W - pr, H - 2, "end");
+  for (const h of hist) if (h.picks) { const px = x(h.gen); svg.appendChild(mk("path", { class: "pk", d: `M${px - 4},${H - pb} L${px + 4},${H - pb} L${px},${H - pb - 7} Z` })); }
+  const path = (key) => hist.map((h, i) => (i ? "L" : "M") + x(h.gen).toFixed(1) + "," + y(h[key]).toFixed(1)).join(" ");
+  if (hist.length) { svg.appendChild(mk("path", { class: "med", d: path("median") })); svg.appendChild(mk("path", { class: "best", d: path("best") })); }
+  if (hist.length === 1) svg.appendChild(mk("circle", { cx: x(hist[0].gen), cy: y(hist[0].best), r: 2, fill: "currentColor" }));
+  if (liveBest != null) svg.appendChild(mk("circle", { class: "livept", cx: x(lg), cy: y(liveBest), r: 3 }));
+  const last = hist[hist.length - 1];
+  $("curvelab").textContent = last ? gtag(last.gen) + "  best " + f3(last.best) + "  med " + f3(last.median) : "";
+
+  // the audit judge, on its own small chart (0..1): dots = audited candidates, ring = the fast judge's #1
+  const a = $("asvg"), AH = 46, apt = 4, apb = 12;
+  a.style.display = fast() ? "" : "none";
+  a.setAttribute("viewBox", "0 0 " + W + " " + AH); a.textContent = "";
+  if (!fast()) return;
+  const ay = (v) => apt + (AH - apt - apb) * (1 - v);
+  a.appendChild(mk("line", { class: "ax", x1: pl, x2: W - pr, y1: AH - apb, y2: AH - apb }));
+  a.appendChild(mk("line", { class: "zero", x1: pl, x2: W - pr, y1: ay(0.5), y2: ay(0.5) }));
+  lab(a, "audit 1", pl - 4, apt + 7, "end", "at"); lab(a, "0", pl - 4, AH - apb, "end", "at");
+  for (const it of S.audits) a.appendChild(mk("circle", { class: it.fast_rank === 1 ? "abest" : "adot", cx: x(it.gen), cy: ay(it.audit), r: it.fast_rank === 1 ? 3 : 2 }));
+  if (!S.audits.length) lab(a, st.audit_judge && st.audit_judge !== "none" ? "no audit yet" : "no audit judge", pl + 4, AH - apb - 4, "start", "at");
+  else { const g = S.audits[S.audits.length - 1].gen, xs = S.audits.filter((i) => i.gen === g).map((i) => i.audit);
+         lab(a, gtag(g) + " mean " + f3(xs.reduce((p, q) => p + q, 0) / xs.length), W - pr, apt + 7, "end", "at"); }
+}
+
+function curveClick(ev) {
+  if (!curveX || !S.byGen.size) return;
+  const r = ev.currentTarget.getBoundingClientRect(), px = (ev.clientX - r.left) * (curveX.W / r.width);
+  const g = Math.round((px - curveX.pl) / (curveX.W - curveX.pl - curveX.pr) * (curveX.G - 1));
+  if (g < 0) return;
+  hold(Math.max(0, Math.min(newestGen(), g)));
+}
+
+function phraseList(e, st) {
+  const box = el("div"); box.id = "phr";
+  const ph = e.phrases || {}, keys = Object.keys(ph); if (!keys.length) return box;
+  const tgt = st.target, others = keys.filter((k) => k !== tgt), topOther = others.reduce((m, k) => (m == null || ph[k] > ph[m]) ? k : m, null);
+  const vals = keys.map((k) => ph[k]), mn = Math.min(...vals), mx = Math.max(...vals);
+  const sorted = [tgt].concat(others.sort((p, q) => ph[q] - ph[p]));
+  for (const k of sorted) {
+    if (!(k in ph)) continue;
+    const r = el("div", "r" + (k === tgt ? " tgt" : k === topOther ? " top" : ""));
+    r.title = (k === tgt ? "target" : "contrast") + ": cos(" + k + ") on the reference";
+    r.appendChild(el("span", "", k)); r.appendChild(el("span", "", f3(ph[k])));
+    const bar = el("i"); bar.style.width = (mx > mn ? 100 * (ph[k] - mn) / (mx - mn) : 0) + "%"; r.appendChild(bar);
+    box.appendChild(r);
+  }
+  return box;
+}
+
+function parentsRow(e, st) {
+  const par = el("div"); par.id = "selpar";
+  if ((e.parents || []).length) {
+    par.appendChild(el("span", "", "parents"));
+    for (const pid of e.parents) {
+      const p = S.byId.get(pid), c = el("div", "p" + ((e.pick_parents || []).includes(pid) ? " pk" : ""));
+      c.title = pid + (p ? "  " + f3(p.fitness) : (fast() ? "  (not in its generation's top " + (st.top_n || 40) + ")" : "")) + ((e.pick_parents || []).includes(pid) ? "  (human pick)" : "");
+      if (p && p.images) c.appendChild(img(p.images.thumb, pid)); else c.textContent = "#" + idx(pid);
+      c.onclick = () => { if (p) { hold(p.gen); select(pid, true); } };
+      par.appendChild(c);
+    }
+  } else par.appendChild(el("span", "", "random genome"));
+  return par;
+}
+
+function pickButton(e, st) {
+  const picked = (st.picks || []).includes(e.id), inj = st.injected ? st.injected[e.id] : undefined;
+  const pb = el("button", "", picked ? (inj != null ? "Picked · used in " + gtag(inj) : "Unpick  (p)") : "Pick  (p)"); pb.id = "pickbtn";
+  if (picked) pb.classList.add(inj != null ? "locked" : "unpick");
+  pb.disabled = st.phase === "done" && !picked;
+  pb.onclick = togglePick; return pb;
+}
+
+function renderSel() {
+  const box = $("sel"), st = S.status, e = S.sel ? S.byId.get(S.sel) : null;
+  const key = (e ? e.id : "") + "|" + (st.picks || []).includes(S.sel) + "|" + (e && st.injected && st.injected[e.id] != null) + "|" + S.msg + "|" + st.phase + "|" + (e ? S.audit.get(e.id) : "");
+  if (box.dataset.key === key) return; box.dataset.key = key; box.textContent = "";
+  if (!e) { box.appendChild(el("div", "", "")).id = "empty"; $("empty").textContent = "no candidate yet"; return; }
+  const picked = (st.picks || []).includes(e.id), inj = st.injected ? st.injected[e.id] : undefined;
+  const head = el("div"); head.id = "selhead";
+  const ref = el("div"); ref.id = "selref"; ref.appendChild(img(e.images?.reference || e.images?.thumb, e.id)); head.appendChild(ref);
+  const info = el("div"); info.id = "selinfo";
+  const idl = el("div"); idl.id = "selid"; idl.appendChild(el("span", "", e.id));
+  if (picked) idl.appendChild(el("span", "tag", inj != null ? "PICK → " + gtag(inj) : "PICK"));
+  if (e.elite) idl.appendChild(el("span", "tag dim", "elite"));
+  info.appendChild(idl);
+  const fit = el("div", e.fitness < 0 && !fast() ? "neg" : "", f3(e.fitness)); fit.id = "selfit";
+  fit.title = fast() ? "fitness = mean contrast over reference, rotation, zoom out" : "fitness = lowest view score"; info.appendChild(fit);
+  const d = el("div"); d.id = "seldesc";
+  if (fast()) {
+    d.appendChild(document.createTextNode("rank " + e.rank + " of " + (st.pop || "?")));
+    if (S.audit.has(e.id)) { d.appendChild(document.createTextNode("  ·  audit ")); d.appendChild(el("b", "", f3(S.audit.get(e.id)))); }
+    d.title = "rank in its generation by fast fitness" + (S.audit.has(e.id) ? "; audit = the audit judge's p(yes) for “Is this " + st.target + "?”" : "");
+  } else { d.textContent = e.desc || ""; d.title = e.desc || ""; }
+  info.appendChild(d);
+  info.appendChild(parentsRow(e, st));
+  info.appendChild(pickButton(e, st));
+  head.appendChild(info); box.appendChild(head);
+
+  if (fast()) {
+    const vn = st.view_names || ["reference", "rotation", "zoom_out"];
+    const minV = vn.reduce((m, v) => (m == null || e.contrast[v] < e.contrast[m]) ? v : m, null);
+    const views = el("div"); views.id = "selviews";
+    for (const v of vn) {
+      const c = el("div", "v" + (v === minV ? " min" : "")), im = el("div", "im");
+      const p = v === "reference" ? e.images?.reference : e.images?.views?.[v]; if (p) im.appendChild(img(p, v));
+      c.appendChild(im);
+      const sc = el("div", "sc"); sc.appendChild(el("span", "", vlabel(v))); sc.appendChild(el("span", "", f3(e.contrast[v])));
+      sc.title = "contrast = cos(target) − max cos(contrast phrase); cos(target) " + f3(e.cos_target[v]);
+      c.appendChild(sc);
+      const s2 = el("div", "sc"); s2.appendChild(el("span", "", "cos")); s2.appendChild(el("span", "", f3(e.cos_target[v]))); c.appendChild(s2);
+      views.appendChild(c);
+    }
+    box.appendChild(views);
+    box.appendChild(phraseList(e, st));
+    const m = el("div", "", S.msg); m.id = "selmsg"; box.appendChild(m);
+    return;
+  }
+
+  const vn = st.view_names && st.view_names.length ? st.view_names : Object.keys(e.scores || {});
+  const minV = vn.reduce((m, v) => (m == null || e.scores[v] < e.scores[m]) ? v : m, null);
+  const views = el("div"); views.id = "selviews";
+  for (const v of vn) {
+    const c = el("div", "v" + (v === minV ? " min" : "")), im = el("div", "im");
+    const p = e.images && e.images.views ? e.images.views[v] : null; if (p) im.appendChild(img(p, v));
+    c.appendChild(im); c.appendChild(document.createTextNode(v.replace("_", " ") + "  " + f3(e.scores[v]))); views.appendChild(c);
+  }
+  box.appendChild(views);
+
+  const qs = Object.keys(e.probs || {}), roles = new Map((st.questions || []).map((q) => [q.label, q.role]));
+  const tb = el("table"), hr = el("tr");
+  hr.appendChild(el("th", "", "view"));
+  for (const q of qs) { const th = el("th", "", (roles.get(q) === "decoy" ? "−" : roles.get(q) === "also" ? "·" : "") + q); th.title = (roles.get(q) || "") + ": " + q; hr.appendChild(th); }
+  hr.appendChild(el("th", "", "score")); hr.appendChild(el("th", "mk", ""));
+  tb.appendChild(hr);
+  for (const v of vn) {
+    const tr = el("tr", v === minV ? "min" : "");
+    tr.appendChild(el("td", "", v.replace("_", " ")));
+    for (const q of qs) tr.appendChild(el("td", "", f3(e.probs[q][v])));
+    tr.appendChild(el("td", "", f3(e.scores[v]))); tr.appendChild(el("td", "mk", v === minV ? "◂" : ""));
+    tb.appendChild(tr);
+  }
+  box.appendChild(tb);
+  const m = el("div", "", S.msg); m.id = "selmsg"; box.appendChild(m);
+}
+
+function renderLog() {
+  const box = $("log"); const lines = S.log.slice(-8); const key = S.log.length + "|" + (S.log[S.log.length - 1]?.text || "");
+  if (box.dataset.key === key) return; box.dataset.key = key; box.textContent = "";
+  box.appendChild(el("div", "ptitle", "log"));
+  for (const l of lines) { const d = el("div", "ln"); d.appendChild(el("span", l.kind ? "k-" + l.kind : "", l.text)); box.appendChild(d); }
+}
+
+// holding: hovering the wall, selecting a tile, scrubbing or clicking the curve stops following
+// the newest generation until "live" is pressed again
+function hold(g) { S.follow = false; if (g != null) S.viewGen = g; render(); }
+function goLive() { S.follow = true; S.userSel = false; render(); }
+function select(id, user) { S.sel = id; if (user) { S.userSel = true; S.follow = false; } S.msg = ""; render(); }
+
+async function togglePick() {
+  const st = S.status; if (!S.sel) return;
+  const picked = (st.picks || []).includes(S.sel);
+  const r = await api(picked ? "/api/unpick" : "/api/pick", { id: S.sel });
+  S.msg = r.ok ? "" : (r.j.error || "failed");
+  if (r.ok) addLog((picked ? "unpick " : "pick ") + S.sel + (picked ? "" : " (joins the next generation)"), "pick");
+  await poll();
+}
+
+async function togglePause() {
+  const st = S.status; if (!st || st.phase === "done" || st.legacy) return;
+  const paused = st.paused_flag || st.phase === "paused";
+  await api(paused ? "/api/resume" : "/api/pause", {});
+  addLog(paused ? "resume requested" : "pause requested", "pause");
+  await poll();
+}
+
+$("pausebtn").onclick = togglePause;
+$("follow").onclick = goLive;
+$("s-arr").onclick = () => { S.sort = "arr"; render(); };
+$("s-fit").onclick = () => { S.sort = "fit"; render(); };
+$("gslider").addEventListener("input", (ev) => hold(parseInt(ev.target.value, 10) || 0));
+$("wallwrap").addEventListener("mouseenter", () => { if (S.follow && fast() && S.status && S.status.phase !== "done") hold(); });
+$("svg").addEventListener("click", curveClick);
+$("asvg").addEventListener("click", curveClick);
+document.addEventListener("keydown", (ev) => {
+  if (ev.target.tagName === "INPUT" && ev.target.type !== "range") return;
+  if (ev.key === " ") { ev.preventDefault(); togglePause(); return; }
+  if (ev.key === "p" || ev.key === "P") { togglePick(); return; }
+  if (ev.key === "l" || ev.key === "L") { goLive(); return; }
+  if (ev.key === "[" || ev.key === "]") { hold(Math.max(0, Math.min(newestGen(), S.viewGen + (ev.key === "]" ? 1 : -1)))); return; }
+  const mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -S.cols, ArrowDown: S.cols }[ev.key];
+  if (mv == null || !S.order.length) return;
+  ev.preventDefault();
+  let i = S.order.indexOf(S.sel);
+  i = i < 0 ? 0 : Math.max(0, Math.min(S.order.length - 1, i + mv));
+  select(S.order[i], true);
+});
+window.addEventListener("resize", () => { $("wall").textContent = ""; render(); });
+{ const q = new URLSearchParams(location.search);
+  if (q.has("gen")) { S.follow = false; S.viewGen = parseInt(q.get("gen"), 10) || 0; }
+  if (q.has("sel")) { S.sel = q.get("sel"); S.userSel = true; S.follow = false; }
+  if (q.get("sort") === "fit") S.sort = "fit"; }
+poll(); setInterval(poll, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Versions as installed where this was tested (Python 3.13.11, macOS on Apple Silicon).
+# Core: the loop, the CPU painter, the fake judge, the boids domain and the dashboard.
+numpy==2.5.5
+pillow==13.0.0
+# The GPU painter and the SigLIP fast judge (the default two-tier loop). Apple Silicon only.
+mlx==0.32.4
+mlx-embeddings==0.1.0
+transformers==5.23.0
+sentencepiece==0.2.3
+# The Qwen judge and audit judge (--judge qwen, --audit-judge qwen). Apple Silicon only.
+mlx-vlm==0.7.12
+# Tests
+pytest==9.2.0
